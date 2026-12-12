@@ -715,9 +715,9 @@ function Explorer(props: Props & { scope: Scope }) {
         item("Copy Relative Path", () =>
           perform(
             (id) =>
-              writeClipboardText(commands.explorerRelativePath(id, path), () =>
-                explorer.isCurrent(id),
-              ),
+              writeClipboardText(commands.explorerRelativePath(id, path), {
+                isCurrent: () => explorer.isCurrent(id),
+              }),
             "Could not copy relative path",
           ),
         );

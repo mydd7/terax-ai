@@ -145,12 +145,13 @@ export function wrapMarkdownTable(
         typeof clipboard?.write === "function" &&
         typeof ClipboardItem === "function"
       ) {
-        return clipboard.write([
-          new ClipboardItem({
-            "text/plain": new Blob([value], { type: "text/plain" }),
-            "text/html": new Blob([exported.outerHTML], { type: "text/html" }),
-          }),
-        ]);
+        const item = new ClipboardItem({
+          "text/plain": new Blob([value], { type: "text/plain" }),
+          "text/html": new Blob([exported.outerHTML], { type: "text/html" }),
+        });
+        return writeClipboardText(value, {
+          write: () => clipboard.write([item]),
+        });
       }
       return writeClipboardText(value);
     },

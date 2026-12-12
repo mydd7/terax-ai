@@ -21,33 +21,45 @@ async function resolveClipboardText(source: Promise<string>): Promise<string> {
   }
 }
 
-function checkSource(isCurrent?: () => boolean): void {
-  if (isCurrent && !isCurrent())
-    throw new Error("Copy source is no longer available");
-}
+type CopyOptions = {
+  isCurrent?: () => boolean;
+  // A rich copy writes both HTML and text, but the terminal needs only the text.
+  write?: (text: string) => Promise<void>;
+};
 
-/** Copy plain text in the main window. Browser previews keep the user gesture. */
+/** Keep main-window clipboard writes in the order the user requested them. */
 export async function writeClipboardText(
   source: string | Promise<string>,
-  isCurrent?: () => boolean,
+  options?: CopyOptions,
 ): Promise<void> {
+  const native = isTauri();
   const text =
     typeof source === "string" ? source : resolveClipboardText(source);
-  if (!isTauri()) {
-    const value = typeof text === "string" ? text : await text;
-    checkSource(isCurrent);
-    if (!navigator.clipboard) throw new Error("Clipboard is unavailable");
-    return navigator.clipboard.writeText(value);
-  }
-
   const write = async (previous: Promise<string> | null) => {
-    // Observe a failed lookup immediately, but never overtake an older copy.
-    const [, result] = await Promise.allSettled([previous, text]);
-    if (result.status === "rejected") throw result.reason;
-    checkSource(isCurrent);
-    await writeText(result.value);
-    return result.value;
+    let value: string;
+    if (!previous && typeof text === "string") {
+      // Invoke the browser clipboard while the user gesture is still active.
+      value = text;
+    } else {
+      // Observe a failed lookup immediately, but never overtake an older copy.
+      const [, result] = await Promise.allSettled([previous, text]);
+      if (result.status === "rejected") throw result.reason;
+      value = result.value;
+    }
+    if (options?.isCurrent && !options.isCurrent())
+      throw new Error("Copy source is no longer available");
+    if (options?.write) await options.write(value);
+    else if (native) await writeText(value);
+    else {
+      if (!navigator.clipboard) throw new Error("Clipboard is unavailable");
+      await navigator.clipboard.writeText(value);
+    }
+    return value;
   };
+  if (!native) {
+    await write(null);
+    return;
+  }
   const pending = write(pendingNativeWrite);
   pendingNativeWrite = pending;
   try {

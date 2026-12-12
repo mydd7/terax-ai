@@ -1,4 +1,5 @@
 import { ChatMarkdown } from "@/features/chat/ChatMarkdown";
+import { wrapMarkdownTable } from "@/features/markdown/markdownTable";
 import { renderMarkdown } from "@/features/markdown/renderMarkdown";
 import {
   readTerminalClipboard,
@@ -100,4 +101,38 @@ it("does not paste stale text after a failed chat copy and allows retry", async 
 
   fireEvent.click(copy);
   await expect(readTerminalClipboard()).resolves.toBe("git status");
+});
+
+it("orders rich table copies without dropping HTML or changing the pasted CSV", async () => {
+  const write = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", { clipboard: { write } });
+  vi.stubGlobal(
+    "ClipboardItem",
+    class {
+      constructor(readonly data: Record<string, Blob>) {}
+    },
+  );
+  const table = document.createElement("table");
+  const row = table.insertRow();
+  row.insertCell().textContent = "left, right";
+  row.insertCell().textContent = "end";
+  const wrapper = wrapMarkdownTable(table, preview.signal);
+  const copy = wrapper.querySelector<HTMLButtonElement>(
+    '[aria-label="Copy table as CSV"]',
+  );
+  if (!copy) throw new Error("Missing CSV button");
+  const previous = writeTerminalClipboard(Promise.resolve("old"));
+  fireEvent.click(copy);
+  const paste = readTerminalClipboard();
+  const next = writeTerminalClipboard("new");
+  await Promise.all([previous, next]);
+  await expect(paste).resolves.toBe('"left, right",end');
+  expect(native.writeText.mock.calls).toEqual([["old"], ["new"]]);
+  expect(write).toHaveBeenCalledOnce();
+  const [first, last] = native.writeText.mock.invocationCallOrder;
+  expect(write.mock.invocationCallOrder[0]).toBeGreaterThan(first);
+  expect(write.mock.invocationCallOrder[0]).toBeLessThan(last);
+  const [{ data }] = write.mock.calls[0][0] as [{ data: Record<string, Blob> }];
+  expect(await data["text/plain"].text()).toBe('"left, right",end');
+  expect(await data["text/html"].text()).toContain("<td>left, right</td>");
 });
