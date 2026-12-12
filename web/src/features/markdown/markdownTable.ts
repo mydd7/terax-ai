@@ -1,3 +1,4 @@
+import { writeClipboardText } from "@/core/textClipboard";
 import { downloadBlob } from "./markdownDownloads";
 import { previewIcon } from "./markdownIcons";
 
@@ -151,7 +152,7 @@ export function wrapMarkdownTable(
           }),
         ]);
       }
-      return clipboard?.writeText(value);
+      return writeClipboardText(value);
     },
     signal,
   );
