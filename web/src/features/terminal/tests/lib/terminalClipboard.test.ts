@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  hasPendingTerminalCopy,
   readTerminalClipboard,
+  terminalPasteSnapshot,
   writeTerminalClipboard,
 } from "../../lib/terminalClipboard";
 
@@ -104,12 +106,13 @@ describe("terminal clipboard", () => {
     const first = writeTerminalClipboard("first");
     await vi.waitFor(() => expect(native.writeText).toHaveBeenCalledOnce());
     const second = writeTerminalClipboard("second");
-    const paste = readTerminalClipboard();
+    const paste = terminalPasteSnapshot("old");
     await new Promise((resolve) => setTimeout(resolve, 0));
     const writesBeforeFirstFinished = native.writeText.mock.calls.length;
     const readsBeforeFirstFinished = native.readText.mock.calls.length;
     finishFirst();
     await Promise.all([first, second]);
+    expect(terminalPasteSnapshot("next")).toBe("next");
     await expect(paste).resolves.toBe("second");
     expect(writesBeforeFirstFinished).toBe(1);
     expect(readsBeforeFirstFinished).toBe(0);
@@ -119,8 +122,9 @@ describe("terminal clipboard", () => {
   it("does not read old text after a pending native write fails and can retry", async () => {
     native.writeText.mockRejectedValueOnce(new Error("clipboard busy"));
     const copy = writeTerminalClipboard("failed");
-    const paste = readTerminalClipboard();
+    const paste = terminalPasteSnapshot(null);
     await expect(copy).rejects.toThrow("clipboard busy");
+    expect(terminalPasteSnapshot(null)).toBe("");
     await expect(paste).resolves.toBeNull();
     expect(native.readText).not.toHaveBeenCalled();
     native.writeText.mockResolvedValueOnce(undefined);
@@ -160,9 +164,13 @@ describe("terminal clipboard", () => {
   it("uses the preceding copy for a waiting paste even when the clipboard changes again", async () => {
     native.readText.mockResolvedValue("later copy");
     const copy = writeTerminalClipboard(Promise.resolve("first"));
+    expect(hasPendingTerminalCopy()).toBe(true);
     const paste = readTerminalClipboard();
+    const menuPaste = terminalPasteSnapshot("old preview");
     await copy;
+    expect(hasPendingTerminalCopy()).toBe(false);
     await expect(paste).resolves.toBe("first");
+    await expect(menuPaste).resolves.toBe("first");
     expect(native.readText).not.toHaveBeenCalled();
     await expect(readTerminalClipboard()).resolves.toBe("later copy");
   });
