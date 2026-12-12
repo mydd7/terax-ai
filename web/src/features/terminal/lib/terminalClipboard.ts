@@ -1,12 +1,8 @@
-import {
-  pendingNativeWrite,
-  resolveClipboardText,
-  writeNativeClipboardText,
-} from "@/core/textClipboard";
+import { pendingNativeWrite } from "@/core/textClipboard";
 import { isTauri } from "@tauri-apps/api/core";
 import { readText } from "@tauri-apps/plugin-clipboard-manager";
 
-type CopySource = string | Promise<string>;
+export { writeClipboardText as writeTerminalClipboard } from "@/core/textClipboard";
 
 export async function readTerminalClipboard(): Promise<string | null> {
   if (pendingNativeWrite) {
@@ -23,16 +19,6 @@ export async function readTerminalClipboard(): Promise<string | null> {
   } catch {
     return "";
   }
-}
-
-export async function writeTerminalClipboard(
-  source: CopySource,
-): Promise<void> {
-  if (isTauri()) return writeNativeClipboardText(source);
-  const text =
-    typeof source === "string" ? source : await resolveClipboardText(source);
-  if (!navigator.clipboard) throw new Error("Clipboard is unavailable");
-  await navigator.clipboard.writeText(text);
 }
 
 export function hasPendingTerminalCopy(): boolean {
