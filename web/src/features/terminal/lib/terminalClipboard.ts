@@ -4,6 +4,13 @@ import { readText } from "@tauri-apps/plugin-clipboard-manager";
 
 export { writeClipboardText as writeTerminalClipboard } from "@/core/textClipboard";
 
+export type PasteSnapshot = string | Promise<string | null>;
+
+// Menu events can carry stale or empty text until a native copy finishes.
+export function terminalPasteSnapshot(text?: string | null): PasteSnapshot {
+  return pendingNativeWrite ? readTerminalClipboard() : (text ?? "");
+}
+
 export async function readTerminalClipboard(): Promise<string | null> {
   if (pendingNativeWrite) {
     try {
