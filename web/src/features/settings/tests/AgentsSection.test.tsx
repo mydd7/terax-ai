@@ -100,6 +100,7 @@ it("edits an existing profile in a draft and keeps Rust errors inside the dialog
   const card = view.getByText("My reviewer").closest(".group") as HTMLElement;
   fireEvent.click(within(card).getByTitle("Edit"));
   flush();
+  await vi.dynamicImportSettled();
   const dialog = within(
     await screen.findByRole("dialog", { name: "Edit agent" }),
   );
@@ -125,6 +126,7 @@ it.each(["-", " "])(
     const view = open();
     fireEvent.click(view.getByRole("button", { name: "New snippet" }));
     flush();
+    await vi.dynamicImportSettled();
     const dialog = within(
       await screen.findByRole("dialog", { name: "New snippet" }),
     );
@@ -172,6 +174,7 @@ it("prefills an existing handle and keeps its identity on save", async () => {
   if (!row) throw new Error("Missing snippet row");
   fireEvent.click(within(row).getByTitle("Edit"));
   flush();
+  await vi.dynamicImportSettled();
   const dialog = within(
     await screen.findByRole("dialog", { name: "Edit snippet" }),
   );
@@ -211,6 +214,7 @@ it("normalizes a snippet handle, rejects duplicates and sends the completed draf
   const view = open();
   fireEvent.click(view.getByRole("button", { name: "New snippet" }));
   flush();
+  await vi.dynamicImportSettled();
   const dialog = within(
     await screen.findByRole("dialog", { name: "New snippet" }),
   );
