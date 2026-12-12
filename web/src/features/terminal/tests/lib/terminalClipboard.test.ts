@@ -167,13 +167,45 @@ describe("terminal clipboard", () => {
     await expect(readTerminalClipboard()).resolves.toBe("later copy");
   });
 
+  it("starts a rich copy in the current gesture and waits for it before pasting", async () => {
+    let finish!: () => void;
+    const write = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const first = writeTerminalClipboard("table", { write });
+    expect(write).toHaveBeenCalledWith("table");
+    const paste = readTerminalClipboard();
+    const next = writeTerminalClipboard("next");
+    expect(native.writeText).not.toHaveBeenCalled();
+    finish();
+    await Promise.all([first, next]);
+    await expect(paste).resolves.toBe("table");
+    expect(native.writeText).toHaveBeenCalledExactlyOnceWith("next");
+  });
+
   it("uses browser clipboard APIs in a browser preview", async () => {
     vi.stubGlobal("isTauri", false);
     web.readText.mockResolvedValue("web");
     await expect(readTerminalClipboard()).resolves.toBe("web");
-    await writeTerminalClipboard("preview");
+    const copy = writeTerminalClipboard("preview");
+    // The browser checks user activation when writeText is invoked.
     expect(web.writeText).toHaveBeenCalledWith("preview");
+    await copy;
     expect(native.readText).not.toHaveBeenCalled();
+    expect(native.writeText).not.toHaveBeenCalled();
+  });
+
+  it("rejects a stale source before touching the browser clipboard", async () => {
+    vi.stubGlobal("isTauri", false);
+    await expect(
+      writeTerminalClipboard(Promise.resolve("old path"), {
+        isCurrent: () => false,
+      }),
+    ).rejects.toThrow("no longer available");
+    expect(web.writeText).not.toHaveBeenCalled();
     expect(native.writeText).not.toHaveBeenCalled();
   });
 });
