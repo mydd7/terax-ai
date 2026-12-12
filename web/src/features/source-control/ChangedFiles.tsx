@@ -1,7 +1,7 @@
 import type { GitChangedFile_Serialize, WorkspaceEnv } from "@/core/commands";
 import { hostRevealPath, revealLabel } from "@/core/desktopPaths";
 import { IS_WINDOWS } from "@/core/platform";
-import { writeNativeClipboardText } from "@/core/textClipboard";
+import { writeClipboardText } from "@/core/textClipboard";
 import { ScmTooltip } from "@/features/source-control/ScmTooltip";
 import { Button } from "@/ui/button";
 import { Checkbox } from "@/ui/checkbox";
@@ -182,13 +182,11 @@ export function ChangedFiles(props: Props) {
       { label: "Copy paths", kind: "separator" },
       {
         label: "Copy Relative Path",
-        select: () =>
-          void writeNativeClipboardText(relative).catch(props.onError),
+        select: () => void writeClipboardText(relative).catch(props.onError),
       },
       {
         label: "Copy Absolute Path",
-        select: () =>
-          void writeNativeClipboardText(absolute).catch(props.onError),
+        select: () => void writeClipboardText(absolute).catch(props.onError),
       },
     );
     if (exists && reveal)

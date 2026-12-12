@@ -580,6 +580,7 @@ it.each([
 ])(
   "waits for %s before an immediate terminal paste",
   async (name, expected) => {
+    vi.stubGlobal("isTauri", true);
     const path = "src/a b.ts";
     const ui = panel({}, { ...file, path }, { kind: "wsl", distro: "Ubuntu" });
     fireEvent.click(ui.getByRole("button", { name: `Actions for ${path}` }));

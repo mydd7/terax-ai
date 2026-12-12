@@ -171,9 +171,20 @@ describe("terminal clipboard", () => {
     vi.stubGlobal("isTauri", false);
     web.readText.mockResolvedValue("web");
     await expect(readTerminalClipboard()).resolves.toBe("web");
-    await writeTerminalClipboard("preview");
+    const copy = writeTerminalClipboard("preview");
+    // The browser checks user activation when writeText is invoked.
     expect(web.writeText).toHaveBeenCalledWith("preview");
+    await copy;
     expect(native.readText).not.toHaveBeenCalled();
+    expect(native.writeText).not.toHaveBeenCalled();
+  });
+
+  it("rejects a stale source before touching the browser clipboard", async () => {
+    vi.stubGlobal("isTauri", false);
+    await expect(
+      writeTerminalClipboard(Promise.resolve("old path"), () => false),
+    ).rejects.toThrow("no longer available");
+    expect(web.writeText).not.toHaveBeenCalled();
     expect(native.writeText).not.toHaveBeenCalled();
   });
 });
