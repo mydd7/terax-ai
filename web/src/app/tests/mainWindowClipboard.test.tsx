@@ -2,6 +2,7 @@ import { ChatMarkdown } from "@/features/chat/ChatMarkdown";
 import { wrapMarkdownTable } from "@/features/markdown/markdownTable";
 import { renderMarkdown } from "@/features/markdown/renderMarkdown";
 import {
+  hasPendingTerminalCopy,
   readTerminalClipboard,
   writeTerminalClipboard,
 } from "@/features/terminal/lib/terminalClipboard";
@@ -94,7 +95,9 @@ it("does not paste stale text after a failed chat copy and allows retry", async 
   const error = new Error("Copy failed");
   native.writeText.mockRejectedValueOnce(error);
   fireEvent.click(copy);
+  expect(hasPendingTerminalCopy()).toBe(true);
   await expect(readTerminalClipboard()).resolves.toBeNull();
+  expect(hasPendingTerminalCopy()).toBe(false);
   expect(report).toHaveBeenCalledWith(error);
   expect(copy.textContent).toBe("Copy code");
   expect(native.readText).not.toHaveBeenCalled();

@@ -20,3 +20,7 @@ export async function readTerminalClipboard(): Promise<string | null> {
     return "";
   }
 }
+
+export function hasPendingTerminalCopy(): boolean {
+  return pendingNativeWrite !== null;
+}
