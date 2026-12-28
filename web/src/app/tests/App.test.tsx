@@ -19,7 +19,7 @@ import {
 import { listen } from "@tauri-apps/api/event";
 import { homeDir } from "@tauri-apps/api/path";
 import { createSignal, flush, onSettled } from "solid-js";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("@tauri-apps/api/core", async (original) => ({
   ...(await original<typeof import("@tauri-apps/api/core")>()),
@@ -86,6 +86,8 @@ vi.mock("@/core/settingsBindings", () => ({
     settingsAgentSetup: vi.fn(() => new Promise(() => {})),
   },
 }));
+
+beforeAll(() => import("@/ui/dialog-surface"));
 
 beforeEach(() => {
   vi.stubGlobal(

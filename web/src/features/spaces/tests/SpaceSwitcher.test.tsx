@@ -12,7 +12,7 @@ import {
   within,
 } from "@solidjs/testing-library";
 import { createSignal, flush, onCleanup } from "solid-js";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 
 const { opened, closed } = vi.hoisted(() => ({
   opened: vi.fn(),
@@ -32,6 +32,8 @@ vi.mock("@/core/state", () => ({
     };
   },
 }));
+
+beforeAll(() => import("@/features/spaces/SpaceList"));
 
 const topics = new Map<string, () => SpaceView_Serialize | undefined>();
 let afterHit: (() => void) | undefined;

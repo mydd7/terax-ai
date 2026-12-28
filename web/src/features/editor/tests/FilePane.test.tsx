@@ -8,7 +8,7 @@ import { EditorState } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { createEffect, createSignal, flush, onSettled } from "solid-js";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 
 const native = vi.hoisted(() => ({
   view: undefined as EditorView | undefined,
@@ -104,6 +104,8 @@ vi.mock("@/features/editor/CodeEditor", () => ({
     );
   },
 }));
+
+beforeAll(() => import("@/features/editor/TextFilePane"));
 
 afterEach(() => {
   cleanup();
