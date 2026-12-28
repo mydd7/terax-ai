@@ -93,6 +93,7 @@ fn probe(agent: &str, binary: &std::path::Path, own_home: bool) -> Availability 
         return Availability::Unknown;
     };
     let mut cmd = std::process::Command::new(binary);
+    crate::modules::proc::hide_console(&mut cmd);
     cmd.stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -368,6 +369,25 @@ mod tests {
             }
         );
         assert_eq!(row.pty_id, None);
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn version_probe_has_no_console() {
+        let root = tempfile::tempdir().unwrap();
+        let cli = root.path().join("agent.cmd");
+        // CONOUT$ addresses the attached console even when stdout is piped.
+        std::fs::write(
+            &cli,
+            "@echo off\r\nver >\\\\.\\CONOUT$ && exit /b 1\r\necho codex-cli 0.178.0\r\nexit /b 0\r\n",
+        )
+        .unwrap();
+        for own_home in [true, false] {
+            assert!(matches!(
+                probe("codex", &cli, own_home),
+                Availability::Ready
+            ));
+        }
     }
 
     #[test]
