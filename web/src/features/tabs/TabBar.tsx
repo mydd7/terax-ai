@@ -145,13 +145,15 @@ export function TabBar(props: {
       if (active) resize?.observe(active);
       observed = active ?? undefined;
     }
-    if (active && scroll.clientWidth > 0) {
+    const width = scroll.clientWidth;
+    // In WebKit the rounded underline can extend a pixel past the last tab.
+    if (active && width > 0 && scroll.scrollWidth > width + 1) {
       // Clear of the fading edges. The ends clamp by themselves.
       const left = active.offsetLeft - FADE;
       const right = left + active.offsetWidth + 2 * FADE;
       if (left < scroll.scrollLeft) scroll.scrollLeft = left;
-      else if (right > scroll.scrollLeft + scroll.clientWidth)
-        scroll.scrollLeft = Math.min(left, right - scroll.clientWidth);
+      else if (right > scroll.scrollLeft + width)
+        scroll.scrollLeft = Math.min(left, right - width);
     }
 
     setPill(
@@ -822,11 +824,15 @@ export function TabBar(props: {
                                 </span>
                               )}
                             </Show>
-                            <Show when={dirty()}>
+                            <Show when={tab().kind === "editor"}>
                               <span
                                 role="img"
                                 aria-label="Unsaved changes"
-                                class="size-1.5 shrink-0 rounded-full bg-foreground/70"
+                                aria-hidden={dirty() ? undefined : "true"}
+                                class={[
+                                  "size-1.5 shrink-0 rounded-full",
+                                  dirty() && "bg-foreground/70",
+                                ]}
                               />
                             </Show>
                           </button>

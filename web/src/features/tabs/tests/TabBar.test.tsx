@@ -122,6 +122,39 @@ it("dispatches selection, rename, pin and close while rendering authoritative up
   expect(onClose).toHaveBeenCalledExactlyOnceWith({ kind: "tab", tabId: 1 });
 });
 
+it("keeps the unsaved marker's place when the second file autosaves", () => {
+  const [dirty, setDirty] = createSignal(false);
+  const file = (id: number, title: string): Tab_Serialize => ({
+    id,
+    title,
+    kind: "editor",
+    cold: false,
+    path: `/${title}`,
+    preview: false,
+    dirty: id === 2 && dirty(),
+    overrideLanguage: null,
+  });
+  const ui = render(() => (
+    <TabBar
+      tabs={[file(1, "AGENTS.md"), file(2, "spec.md")]}
+      activeId={2}
+      spaces={[]}
+      spaceId="a"
+      onClose={vi.fn()}
+    />
+  ));
+  flush();
+  const tab = ui.getByRole("tab", { name: "spec.md" });
+  const slot = tab.lastElementChild;
+  setDirty(true);
+  flush();
+  expect(ui.getByRole("img", { name: "Unsaved changes" })).toBe(slot);
+  setDirty(false);
+  flush();
+  expect(ui.queryByRole("img", { name: "Unsaved changes" })).toBeNull();
+  expect(tab.lastElementChild).toBe(slot);
+});
+
 it("closes a background tab on middle press without activating it or closing twice", () => {
   const onClose = vi.fn();
   const ui = render(() => (
@@ -609,8 +642,10 @@ it("reveals the selected tab after layout changes and keeps New tab outside the 
   ) as HTMLElement;
   const list = ui.getByRole("tablist");
   const scroll = list.closest(".overflow-x-auto") as HTMLElement;
+  let width = 300;
   Object.defineProperties(scroll, {
-    clientWidth: { value: 300 },
+    clientWidth: { get: () => width },
+    scrollWidth: { value: 441 },
     scrollLeft: { value: 0, writable: true },
   });
   Object.defineProperties(active, {
@@ -620,6 +655,11 @@ it("reveals the selected tab after layout changes and keeps New tab outside the 
   resized([], {} as ResizeObserver);
   // Its end is at 440, and 20 more keep it clear of the fading edge.
   expect(scroll.scrollLeft).toBe(160);
+  // The tabs fit, but the rounded underline sticks out by one pixel.
+  width = 440;
+  scroll.scrollLeft = 0;
+  resized([], {} as ResizeObserver);
+  expect(scroll.scrollLeft).toBe(0);
   expect(scroll.contains(ui.getByRole("button", { name: "New tab" }))).toBe(
     false,
   );
