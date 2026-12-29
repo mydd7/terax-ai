@@ -120,11 +120,9 @@ function quoteFamily(name: string): string {
 }
 
 /**
- * Whether the canvas can use an installed family. `document.fonts.check` only knows
- * fonts declared with `@font-face` (WKWebView reports false for installed ones), so the
- * family is detected by its effect: any probe string that measures differently from the
- * generic family alone means the family exists. Several probes and baselines keep a font
- * whose metrics happen to equal one generic family from being missed.
+ * WebKit can substitute a proportional font for a missing family before it
+ * reaches the generic fallback. Compare with a missing name in the same slot.
+ * Try several baselines in case an installed font matches one of them.
  */
 export function isFontAvailable(family: string): boolean {
   const name = family.trim();
@@ -140,7 +138,7 @@ export function isFontAvailable(family: string): boolean {
       const key = `${baseline}|${sample}`;
       let base = baselineWidths.get(key);
       if (base === undefined) {
-        context.font = `${PROBE_SIZE}px ${baseline}`;
+        context.font = `${PROBE_SIZE}px "__terax_missing__", ${baseline}`;
         base = context.measureText(sample).width;
         baselineWidths.set(key, base);
       }

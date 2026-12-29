@@ -30,12 +30,18 @@ afterEach(() => {
 });
 
 /** A canvas whose text width depends only on which families appear in the font string. */
-function measuringCanvas(installed: ReadonlyMap<string, number>) {
+function measuringCanvas(
+  installed: ReadonlyMap<string, number>,
+  substituteWidth?: number,
+) {
   const context = {
     font: "",
     measureText: vi.fn((text: string) => {
       const generic = /(monospace|sans-serif|serif)$/.exec(context.font)?.[1];
       let width = 100 + (generic === "serif" ? 10 : 0);
+      if (substituteWidth !== undefined && context.font.includes('"')) {
+        width = substituteWidth;
+      }
       for (const [family, delta] of installed) {
         if (context.font.includes(`"${family}"`)) {
           width = 130 + delta + text.length;
@@ -63,6 +69,19 @@ describe("terminal font availability", () => {
       fonts: { check: () => true },
       createElement: () => ({ getContext: () => context }),
     });
+    const { detectMonoFontFamily } = await import("../fonts");
+    expect(detectMonoFontFamily()).toBe(FALLBACK);
+  });
+
+  it("skips missing families when the system substitutes another font", async () => {
+    measuringCanvas(new Map([["Hack Nerd Font", 0]]), 82);
+    const { detectMonoFontFamily, isFontAvailable } = await import("../fonts");
+    expect(isFontAvailable("JetBrainsMono Nerd Font")).toBe(false);
+    expect(detectMonoFontFamily()).toBe(`"Hack Nerd Font", ${FALLBACK}`);
+  });
+
+  it("keeps the bundled font when every candidate resolves to a substitute", async () => {
+    measuringCanvas(new Map(), 82);
     const { detectMonoFontFamily } = await import("../fonts");
     expect(detectMonoFontFamily()).toBe(FALLBACK);
   });
