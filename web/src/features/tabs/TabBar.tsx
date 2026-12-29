@@ -138,6 +138,14 @@ export function TabBar(props: {
   let resize: ResizeObserver | undefined;
   let frame = 0;
 
+  function tabsOverflow(width: number) {
+    // The animated marker can extend scrollWidth past the last tab.
+    const last = list.lastElementChild as HTMLElement | null;
+    return (
+      width > 0 && !!last && last.offsetLeft + last.offsetWidth > width + 1
+    );
+  }
+
   function measure() {
     const active = list.querySelector<HTMLElement>('[data-tab-active="true"]');
     if (observed !== active) {
@@ -145,13 +153,14 @@ export function TabBar(props: {
       if (active) resize?.observe(active);
       observed = active ?? undefined;
     }
-    if (active && scroll.clientWidth > 0) {
+    const width = scroll.clientWidth;
+    if (active && tabsOverflow(width)) {
       // Clear of the fading edges. The ends clamp by themselves.
       const left = active.offsetLeft - FADE;
       const right = left + active.offsetWidth + 2 * FADE;
       if (left < scroll.scrollLeft) scroll.scrollLeft = left;
-      else if (right > scroll.scrollLeft + scroll.clientWidth)
-        scroll.scrollLeft = Math.min(left, right - scroll.clientWidth);
+      else if (right > scroll.scrollLeft + width)
+        scroll.scrollLeft = Math.min(left, right - width);
     }
 
     setPill(
@@ -176,6 +185,7 @@ export function TabBar(props: {
   createEffect(
     () => props.activeId,
     (id) => {
+      if (!tabsOverflow(scroll.clientWidth)) return;
       scroll
         .querySelector<HTMLElement>(`[data-tab-id="${id}"]`)
         ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
@@ -186,7 +196,7 @@ export function TabBar(props: {
     const wheel = (event: WheelEvent) => {
       const width = scroll.clientWidth;
       const pixels = tabWheelPixels(event, width);
-      if (event.defaultPrevented || pixels === 0 || scroll.scrollWidth <= width)
+      if (event.defaultPrevented || pixels === 0 || !tabsOverflow(width))
         return;
       event.preventDefault();
       scroll.scrollLeft += pixels;

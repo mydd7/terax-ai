@@ -594,32 +594,62 @@ it("reveals the selected tab after layout changes and keeps New tab outside the 
       disconnect() {}
     },
   );
+  const [selected, select] = createSignal(1);
   const ui = render(() => (
     <TabBar
       tabs={[terminal(1, "Shell"), terminal(2, "Compare designs")]}
-      activeId={2}
+      activeId={selected()}
       spaceId="a"
       spaces={[]}
       onClose={() => {}}
     />
   ));
   flush();
-  const active = ui.container.querySelector(
-    '[data-tab-active="true"]',
-  ) as HTMLElement;
+  const active = ui.container.querySelector('[data-tab-id="2"]') as HTMLElement;
   const list = ui.getByRole("tablist");
   const scroll = list.closest(".overflow-x-auto") as HTMLElement;
   Object.defineProperties(scroll, {
-    clientWidth: { value: 300 },
+    clientWidth: { value: 440, writable: true },
+    scrollWidth: { value: 441, writable: true },
     scrollLeft: { value: 0, writable: true },
   });
   Object.defineProperties(active, {
     offsetLeft: { value: 260 },
-    offsetWidth: { value: 180 },
+    offsetWidth: { value: 181, writable: true },
   });
+  const wheelPrevented = () => {
+    const event = new WheelEvent("wheel", { deltaY: -40, cancelable: true });
+    scroll.dispatchEvent(event);
+    return event.defaultPrevented;
+  };
+  // A rounded selection marker can add a pixel to scrollWidth.
+  resized([], {} as ResizeObserver);
+  active.scrollIntoView = vi.fn();
+  select(2);
+  flush();
+  expect(active.scrollIntoView).not.toHaveBeenCalled();
+  expect(scroll.scrollLeft).toBe(0);
+  expect(wheelPrevented()).toBe(false);
+  expect(scroll.scrollLeft).toBe(0);
+
+  // The marker can still be moving after the tabs have shrunk.
+  Object.defineProperty(active, "offsetWidth", { value: 180 });
+  Object.defineProperty(scroll, "scrollWidth", { value: 475 });
+  resized([], {} as ResizeObserver);
+  expect(scroll.scrollLeft).toBe(0);
+  expect(wheelPrevented()).toBe(false);
+
+  Object.defineProperty(scroll, "clientWidth", { value: 300 });
   resized([], {} as ResizeObserver);
   // Its end is at 440, and 20 more keep it clear of the fading edge.
   expect(scroll.scrollLeft).toBe(160);
+  expect(wheelPrevented()).toBe(true);
+  expect(scroll.scrollLeft).toBe(120);
+  select(1);
+  flush();
+  select(2);
+  flush();
+  expect(active.scrollIntoView).toHaveBeenCalledOnce();
   expect(scroll.contains(ui.getByRole("button", { name: "New tab" }))).toBe(
     false,
   );
