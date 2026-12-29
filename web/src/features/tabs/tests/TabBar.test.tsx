@@ -3,11 +3,23 @@ import { commands, type Tab_Serialize } from "@/core/commands";
 import { TabBar } from "@/features/tabs/TabBar";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
-import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import {
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from "vitest";
 
 vi.mock("@/core/commands", () => ({
   commands: { workspaceCommand: vi.fn().mockResolvedValue(null) },
 }));
+
+beforeAll(() =>
+  Promise.all([import("../languageCatalog"), import("@/ui/menu-surface")]),
+);
 
 afterEach(() => {
   cleanup();
