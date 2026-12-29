@@ -10,14 +10,15 @@ import { useTopic } from "@/core/state";
 import { writeClipboardText } from "@/core/textClipboard";
 import { Button } from "@/ui/button";
 import { Dialog } from "@/ui/dialog";
-import { toast } from "@/ui/toast";
 import { Progress } from "@/ui/progress";
+import { toast } from "@/ui/toast";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { arch } from "@tauri-apps/plugin-os";
 import {
   createEffect,
   createMemo,
   createSignal,
+  type Element,
   For,
   Match,
   onCleanup,
@@ -69,6 +70,29 @@ export function plainNotes(body: string): string {
     .replace(/\*\*|`/g, "")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+function ReleaseNotes(props: { body: string | null; children?: Element }) {
+  const notes = () => {
+    const text = plainNotes(props.body ?? "");
+    return text ===
+      "See the assets to download and install. Auto-update is built in."
+      ? ""
+      : text;
+  };
+  return (
+    <Show when={notes()} fallback={props.children}>
+      {(text) => (
+        <section
+          aria-label="Release notes"
+          tabindex={0}
+          class="min-h-10 max-h-60 overflow-y-auto whitespace-pre-line text-sm text-muted-foreground"
+        >
+          {text()}
+        </section>
+      )}
+    </Show>
+  );
 }
 
 const failed = (title: string) => (error: unknown) =>
@@ -190,6 +214,7 @@ export function UpdaterNotice() {
     <Show when={status()}>
       <Dialog
         wide
+        class="flex max-h-[calc(100vh-2rem)] flex-col overflow-y-auto"
         title={title()}
         onDismiss={dismiss}
         showCloseButton={canDismiss()}
@@ -198,16 +223,28 @@ export function UpdaterNotice() {
           <Match when={available()}>
             {(update) => (
               <>
-                <p class="max-h-60 overflow-y-auto whitespace-pre-line text-sm text-muted-foreground">
-                  {plainNotes(update().body ?? "") ||
-                    "A new version is ready to install."}
-                </p>
+                <ReleaseNotes body={update().body}>
+                  <Button
+                    type="button"
+                    variant="link"
+                    class="-ml-3 self-start"
+                    size="sm"
+                    onClick={() =>
+                      void openUrl(
+                        `https://github.com/crynta/terax-ai/releases/tag/v${encodeURIComponent(update().version)}`,
+                      ).catch(failed("Could not open the browser"))
+                    }
+                  >
+                    View release notes
+                  </Button>
+                </ReleaseNotes>
                 <div class="flex justify-end gap-2">
                   <Button
                     type="button"
                     variant="ghost"
                     size="sm"
                     onClick={dismiss}
+                    data-dialog-initial-focus
                     disabled={submitting()}
                   >
                     Later
@@ -294,11 +331,12 @@ function ManualUpdate(props: {
 
   return (
     <>
-      <p class="text-sm text-muted-foreground">
-        You're on v{props.info.currentVersion}. Run the command for your system,
-        or download the package.
-      </p>
-      <div class="mt-2 flex flex-col gap-2">
+      <div class="flex flex-col gap-2 overflow-y-auto">
+        <ReleaseNotes body={props.info.body} />
+        <p class="my-2 text-sm text-muted-foreground">
+          You're on v{props.info.currentVersion}. Run the command for your
+          system, or download the package.
+        </p>
         <fieldset class="flex gap-1 rounded-md bg-muted/40 p-1">
           <legend class="sr-only">Linux distribution</legend>
           <For each={distros}>
@@ -336,6 +374,7 @@ function ManualUpdate(props: {
           variant="ghost"
           size="sm"
           onClick={() => props.onDismiss()}
+          data-dialog-initial-focus
         >
           Later
         </Button>

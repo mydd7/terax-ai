@@ -41,10 +41,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("allows dismissal again if the install request leaves the offer open", async () => {
-  setStatus({ kind: "available", update: { version: "0.10.1", body: null } });
+async function renderOffer() {
   flush();
   render(() => <UpdaterNotice />);
+  await vi.dynamicImportSettled();
+  flush();
+}
+
+it("allows dismissal again if the install request leaves the offer open", async () => {
+  setStatus({ kind: "available", update: { version: "0.10.1", body: null } });
+  await renderOffer();
   const dialog = await screen.findByRole("dialog");
   expect(screen.getByRole("button", { name: "Close" })).toBeDefined();
   screen.getByRole("button", { name: "Install and restart" }).click();
@@ -64,6 +70,23 @@ it("keeps the lines of the release notes and drops their marks", () => {
       "## New\r\n\r\n- **Fast** search, see [notes](https://a.b)\n- `rg`\n",
     ),
   ).toBe("New\n\n• Fast search, see notes\n• rg");
+});
+
+it("links to the offered version when the manifest only describes installation", async () => {
+  const body =
+    "See the assets to download and install. Auto-update is built in.";
+  setStatus({ kind: "available", update: { version: "1.0.2", body } });
+  await renderOffer();
+  expect(screen.queryByText(body)).toBeNull();
+  const later = screen.getByRole("button", { name: "Later" });
+  await vi.waitFor(() => expect(document.activeElement).toBe(later));
+  expect(opener.openUrl).not.toHaveBeenCalled();
+  screen.getByRole("button", { name: "View release notes" }).click();
+  expect(opener.openUrl).toHaveBeenCalledExactlyOnceWith(
+    "https://github.com/crynta/terax-ai/releases/tag/v1.0.2",
+  );
+  expect(commands.updaterDownloadAndInstall).not.toHaveBeenCalled();
+  expect(commands.updaterDismiss).not.toHaveBeenCalled();
 });
 
 it("says why an update could not be installed", () => {
@@ -136,13 +159,17 @@ it("changes Linux distribution instructions and opens the release only on click"
     info: {
       version: "0.10.1",
       currentVersion: "0.10.0",
-      body: "",
+      body: "**Fixed**\r\n- Show Chinese and Japanese text at the cursor.",
       releaseUrl,
     },
   });
-  flush();
-  render(() => <UpdaterNotice />);
+  await renderOffer();
   expect(await screen.findByText("$ yay -S terax-bin")).toBeDefined();
+  const notes = screen.getByRole("region", { name: "Release notes" });
+  expect(notes.textContent).toBe(
+    "Fixed\n• Show Chinese and Japanese text at the cursor.",
+  );
+  expect(notes.tabIndex).toBe(0);
   expect(screen.getByRole("button", { name: "Close" })).toBeDefined();
   screen.getByRole("button", { name: "Debian / Ubuntu" }).click();
   flush();
