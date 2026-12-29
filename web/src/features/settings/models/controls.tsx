@@ -170,16 +170,24 @@ export function useEndpointTest() {
   const [status, setStatus] = createSignal<"idle" | "testing" | "ok" | "fail">(
     "idle",
   );
+  const [url, setUrl] = createSignal("");
+  let revision = 0;
   return {
     status,
-    async run(value: string) {
-      if (status() === "testing") return;
+    url,
+    edit(value: string) {
+      const next = value.trim();
+      if (next === url()) return;
+      revision++;
+      setUrl(next);
+      setStatus("idle");
+    },
+    async run() {
+      if (!url() || status() === "testing") return;
+      const started = revision;
       setStatus("testing");
-      try {
-        setStatus((await commands.lmPing(value.trim())) > 0 ? "ok" : "fail");
-      } catch {
-        setStatus("fail");
-      }
+      const code = await commands.lmPing(url()).catch(() => 0);
+      if (started === revision) setStatus(code > 0 ? "ok" : "fail");
     },
   };
 }
@@ -212,7 +220,6 @@ export function EndpointUrl(props: {
   save: (value: string) => Promise<void>;
   test: ReturnType<typeof useEndpointTest>;
 }) {
-  const [draft, setDraft] = createSignal(untrack(() => props.value));
   return (
     <FieldRow label="Base URL">
       <div class="flex flex-1 gap-1.5">
@@ -221,14 +228,14 @@ export function EndpointUrl(props: {
           value={props.value}
           placeholder={props.placeholder}
           save={props.save}
-          onDraft={setDraft}
+          onDraft={props.test.edit}
           class="h-8 flex-1 font-mono text-[12px] md:text-[12px]"
         />
         <Button
           size="sm"
           variant="outline"
-          disabled={!draft().trim() || props.test.status() === "testing"}
-          onClick={() => void props.test.run(draft())}
+          disabled={!props.test.url() || props.test.status() === "testing"}
+          onClick={() => void props.test.run()}
           class="h-8 px-3 text-[11px]"
         >
           Test

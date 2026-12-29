@@ -10,7 +10,7 @@ import {
   waitFor,
 } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 const ipc = vi.hoisted(() => ({
   settingsKeyMasks: vi.fn(),
@@ -75,6 +75,10 @@ function commit(input: HTMLElement, value: string) {
   flush();
   fireEvent.blur(input);
 }
+
+beforeAll(() =>
+  Promise.all([import("@/ui/select-surface"), import("@/ui/menu-surface")]),
+);
 
 beforeEach(() => {
   ipc.settingsKeyMasks.mockResolvedValue([]);
@@ -193,14 +197,15 @@ it("rejects invalid context locally, reverts a rejected draft, and preserves the
   expect(ui.getByRole("button", { name: /Custom/ })).toBeTruthy();
 });
 
+const endpoint = {
+  id: "custom",
+  name: "Custom",
+  baseURL: "",
+  modelId: "",
+  contextLimit: 128000,
+};
+
 it("keeps a custom endpoint expanded after saving its URL and preserves an in-progress model ID", async () => {
-  const endpoint = {
-    id: "custom",
-    name: "Custom",
-    baseURL: "",
-    modelId: "",
-    contextLimit: 128000,
-  };
   const ui = setup({ customEndpoints: [endpoint] });
   const url = await ui.findByRole("textbox", { name: "Base URL" });
   commit(url, "https://example.test/v1");
@@ -221,6 +226,58 @@ it("keeps a custom endpoint expanded after saving its URL and preserves an in-pr
   );
 });
 
+it("ignores an earlier test after the endpoint address changes", async () => {
+  let reply!: (code: number) => void;
+  const first = new Promise<number>((resolve) => {
+    reply = resolve;
+  });
+  ipc.lmPing
+    .mockReturnValueOnce(first)
+    .mockRejectedValueOnce(new Error("offline"));
+  const ui = setup({ customEndpoints: [endpoint] });
+  const url = await ui.findByRole("textbox", { name: "Base URL" });
+  const button = ui.getByRole<HTMLButtonElement>("button", { name: "Test" });
+  const edit = (value: string) => {
+    fireEvent.input(url, { target: { value } });
+    flush();
+  };
+  edit("http://localhost:9000/v1");
+  fireEvent.click(button);
+  flush();
+  expect(button.disabled).toBe(true);
+  edit("http://localhost:9001/v1");
+  expect(button.disabled).toBe(false);
+  fireEvent.click(button);
+  expect(await ui.findByText("Could not reach the server.")).toBeTruthy();
+  reply(200);
+  await first;
+  flush();
+  expect(ui.getByText("Could not reach the server.")).toBeTruthy();
+  expect(ui.queryByText("The server answered.")).toBeNull();
+});
+
+it("tracks the saved URL when a custom endpoint is reopened", async () => {
+  const saved = { ...endpoint, baseURL: "http://localhost:9000/v1" };
+  const ui = setup({ customEndpoints: [saved] });
+  const toggle = await ui.findByRole("button", { name: /Custom/ });
+  ipc.lmPing.mockRejectedValueOnce(new Error("offline"));
+  fireEvent.click(toggle);
+  fireEvent.click(await ui.findByRole("button", { name: "Test" }));
+  expect(await ui.findByText("Could not reach the server.")).toBeTruthy();
+  expect(ipc.lmPing).toHaveBeenCalledWith(saved.baseURL);
+  fireEvent.click(toggle);
+  flush();
+  expect(ui.queryByRole("textbox", { name: "Base URL" })).toBeNull();
+  const baseURL = "http://localhost:9001/v1";
+  ui.patch({ customEndpoints: [{ ...saved, baseURL }] });
+  fireEvent.click(toggle);
+  const url = await ui.findByRole<HTMLInputElement>("textbox", {
+    name: "Base URL",
+  });
+  expect(url.value).toBe(baseURL);
+  expect(ui.queryByText("Could not reach the server.")).toBeNull();
+});
+
 it("tests the current local URL draft and connects the local provider after a topic update", async () => {
   ipc.lmPing.mockResolvedValue(200);
   const ui = setup({ ollamaBaseURL: "http://localhost:11434/v1" });
@@ -236,6 +293,12 @@ it("tests the current local URL draft and connects the local provider after a to
   fireEvent.click(ui.getByRole("button", { name: "Test" }));
   expect(await ui.findByText("The server answered.")).toBeTruthy();
   expect(ipc.lmPing).toHaveBeenCalledWith("http://localhost:9000/v1");
+  fireEvent.input(url, { target: { value: " http://localhost:9000/v1 " } });
+  flush();
+  expect(ui.getByText("The server answered.")).toBeTruthy();
+  fireEvent.input(url, { target: { value: "http://localhost:9001/v1" } });
+  flush();
+  expect(ui.queryByText("The server answered.")).toBeNull();
 
   commit(ui.getByRole("textbox", { name: "Model ID" }), "qwen");
   expect(ipc.settingsUpdate).toHaveBeenCalledWith(
