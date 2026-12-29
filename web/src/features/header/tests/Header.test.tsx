@@ -8,7 +8,11 @@ import {
   waitFor,
 } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
+
+beforeAll(() =>
+  Promise.all([import("@/ui/AnchoredPopover"), import("../BellCard")]),
+);
 
 const native = vi.hoisted(() => ({
   agentHooksStatus: vi.fn().mockResolvedValue(false),

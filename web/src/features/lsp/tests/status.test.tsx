@@ -2,7 +2,7 @@ import { commands as editorCommands } from "@/core/editorBindings";
 import { commands } from "@/core/commands";
 import { cleanup, fireEvent, render, screen } from "@solidjs/testing-library";
 import { flush } from "solid-js";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, expect, it, vi } from "vitest";
 import { toast } from "@/ui/toast";
 import { LspProvider } from "../editorLsp";
 import { LspStatusPill } from "../LspStatusPill";
@@ -13,6 +13,8 @@ vi.mock("@/core/commands", () => ({
     settingsSetLspActivation: vi.fn().mockResolvedValue(null),
   },
 }));
+
+beforeAll(() => import("@/ui/AnchoredPopover"));
 
 afterEach(() => {
   cleanup();
