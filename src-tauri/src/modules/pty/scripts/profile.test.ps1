@@ -258,3 +258,43 @@ $custom = prompt
 if (-not $custom.Contains('status user')) {
     throw 'The wrapper shadowed a user prompt variable'
 }
+
+# CI has no console. Supply the width that a narrow pane reports at submission.
+$originalColumns = $env:COLUMNS
+try {
+    $env:COLUMNS = $null
+    function global:__terax_console_width { 62 }
+    Read-TestLine 'git clone repo'
+    if ($env:COLUMNS -ne '62') { throw 'Git did not get the pane width' }
+    $null = prompt
+    if ($null -ne $env:COLUMNS) { throw 'Git width leaked into the next command' }
+
+    function global:__terax_console_width { 97 }
+    Read-TestLine 'git fetch'
+    if ($env:COLUMNS -ne '97') { throw 'Git kept the old pane width after a resize' }
+    $env:COLUMNS = '71'
+    $null = prompt
+    Read-TestLine 'git pull'
+    if ($env:COLUMNS -ne '71') { throw 'Git overrode an explicit COLUMNS' }
+    $null = prompt
+    if ($env:COLUMNS -ne '71') { throw 'The prompt removed an explicit COLUMNS' }
+
+    $env:COLUMNS = $null
+    Read-TestLine 'git status; Get-Location'
+    if ($null -ne $env:COLUMNS) { throw 'A compound line inherited the Git width' }
+    $null = prompt
+    Read-TestLine 'Get-Location'
+    if ($null -ne $env:COLUMNS) { throw 'An unrelated command inherited the Git width' }
+    $null = prompt
+    & {
+        Set-Alias git Get-Location
+        Read-TestLine 'git'
+        if ($null -ne $env:COLUMNS) { throw 'An alias inherited the Git width' }
+    }
+    $null = prompt
+    function global:__terax_console_width { 0 }
+    Read-TestLine 'git fetch'
+    if ($null -ne $env:COLUMNS) { throw 'Git received an invalid console width' }
+} finally {
+    $env:COLUMNS = $originalColumns
+}

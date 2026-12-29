@@ -12,6 +12,7 @@ $global:__terax_block_seen = $false
 $global:__terax_command_name = $null
 $global:__terax_last_error = [WeakReference]::new($null)
 $global:__terax_last_native = $null
+$global:__terax_git_columns = $null
 
 if ($env:TERAX_CLI -and (Test-Path -LiteralPath $env:TERAX_CLI -PathType Leaf)) {
     function global:terax {
@@ -87,6 +88,10 @@ function global:__terax_is_application([string]$name) {
     } catch { return $false }
 }
 
+function global:__terax_console_width {
+    if (-not [Console]::IsOutputRedirected) { [Console]::WindowWidth }
+}
+
 # Wrap PSConsoleHostReadLine (defined by PSReadLine) to emit OSC 133 C with
 # the accepted command line just before execution. Installed lazily from
 # prompt: PSReadLine may finish loading only after this profile has run.
@@ -119,6 +124,18 @@ function global:__terax_install_readline {
                 }
                 [Console]::Write("$esc]133;C;$cmd$esc\")
                 $global:__terax_command_name = __terax_direct_name $line
+
+                # Git for Windows can assume 80 columns. Once progress wraps,
+                # a carriage return only replaces the last row of the message.
+                if ($global:__terax_command_name -in 'git', 'git.exe' -and
+                    $null -eq $env:COLUMNS -and
+                    (__terax_is_application $global:__terax_command_name)) {
+                    $width = __terax_console_width
+                    if ($width -gt 0) {
+                        $env:COLUMNS = [string]$width
+                        $global:__terax_git_columns = $env:COLUMNS
+                    }
+                }
             }
         } catch {}
         $global:__terax_last_error.Target = if ($Error.Count) { $Error[0] }
@@ -133,6 +150,10 @@ function global:prompt {
     $private:nativeStatus = if ($hadNativeStatus) { $global:LASTEXITCODE } else { $null }
     $private:teraxCurrentError = if ($Error.Count) { $Error[0] }
     $private:teraxCommandName = $global:__terax_command_name
+    if ($null -ne $global:__terax_git_columns) {
+        if ($env:COLUMNS -eq $global:__terax_git_columns) { $env:COLUMNS = $null }
+        $global:__terax_git_columns = $null
+    }
     $global:__terax_command_name = $null
     __terax_install_readline
     if ($promptStatus) {
