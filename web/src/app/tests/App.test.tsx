@@ -87,7 +87,9 @@ vi.mock("@/core/settingsBindings", () => ({
   },
 }));
 
-beforeAll(() => import("@/ui/dialog-surface"));
+beforeAll(() =>
+  Promise.all([import("@/ui/dialog-surface"), import("@/ui/menu-surface")]),
+);
 
 beforeEach(() => {
   vi.stubGlobal(

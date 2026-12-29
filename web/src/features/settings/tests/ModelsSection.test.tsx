@@ -10,7 +10,7 @@ import {
   waitFor,
 } from "@solidjs/testing-library";
 import { createSignal, flush } from "solid-js";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
 
 const ipc = vi.hoisted(() => ({
   settingsKeyMasks: vi.fn(),
@@ -75,6 +75,10 @@ function commit(input: HTMLElement, value: string) {
   flush();
   fireEvent.blur(input);
 }
+
+beforeAll(() =>
+  Promise.all([import("@/ui/select-surface"), import("@/ui/menu-surface")]),
+);
 
 beforeEach(() => {
   ipc.settingsKeyMasks.mockResolvedValue([]);
