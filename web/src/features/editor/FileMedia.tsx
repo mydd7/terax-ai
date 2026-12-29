@@ -21,6 +21,7 @@ function Playback(props: {
   kind: "audio" | "video";
   src: string;
   active: boolean;
+  onError(): void;
 }) {
   const [inactive, setInactive] = createSignal(getWindowInactive());
   const [media, setMedia] = createSignal<HTMLMediaElement>();
@@ -47,6 +48,7 @@ function Playback(props: {
           class="w-full max-w-md"
           hidden={!active()}
           src={props.src}
+          onError={props.onError}
         />
       }
     >
@@ -58,6 +60,7 @@ function Playback(props: {
         class="max-w-full max-h-full"
         hidden={!active()}
         src={props.src}
+        onError={props.onError}
       />
     </Show>
   );
@@ -83,28 +86,30 @@ export function FileMedia(props: {
   });
   const grant = createAssetGrant(() => props.path, workspace);
   const name = () => props.path.split(/[\\/]/).pop();
-  return (
-    <Show
-      when={grant.urlFor(props.path)}
-      fallback={
-        <Show when={grant.error()} fallback={<PaneLoading />}>
-          {(error) => (
-            <PaneMessage
-              failed
-              title="Could not show this file"
-              detail={errorText(error())}
-              action={{ label: "Retry", run: grant.retry }}
-            />
-          )}
-        </Show>
-      }
-    >
-      {(src) => (
+  const failure = (detail: string) => (
+    <PaneMessage
+      failed
+      title="Could not show this file"
+      detail={detail}
+      action={{ label: "Retry", run: grant.retry }}
+    />
+  );
+  const preview = (src: string) => {
+    const [failed, setFailed] = createSignal(false);
+    const onError = () => setFailed(true);
+    return (
+      <Show
+        when={!failed()}
+        fallback={failure(
+          "This file may be damaged or use an unsupported format.",
+        )}
+      >
         <div class="flex h-full min-h-0 flex-col items-center justify-center bg-background p-4 overflow-auto">
           <Switch>
             <Match when={props.kind === "image"}>
               <img
-                src={src()}
+                src={src}
+                onError={onError}
                 loading="lazy"
                 decoding="async"
                 class="max-w-full max-h-full object-contain rounded-md border border-border shadow-sm"
@@ -117,7 +122,7 @@ export function FileMedia(props: {
             </Match>
             <Match when={props.kind === "pdf"}>
               <iframe
-                src={src()}
+                src={src}
                 class="w-full h-full border-none"
                 title={name()}
               />
@@ -125,13 +130,28 @@ export function FileMedia(props: {
             <Match when={props.kind === "video" || props.kind === "audio"}>
               <Playback
                 kind={props.kind === "video" ? "video" : "audio"}
-                src={src()}
+                src={src}
                 active={props.active}
+                onError={onError}
               />
             </Match>
           </Switch>
         </div>
-      )}
+      </Show>
+    );
+  };
+
+  return (
+    <Show
+      keyed
+      when={grant.urlFor(props.path)}
+      fallback={
+        <Show when={grant.error()} fallback={<PaneLoading />}>
+          {(error) => failure(errorText(error()))}
+        </Show>
+      }
+    >
+      {preview}
     </Show>
   );
 }

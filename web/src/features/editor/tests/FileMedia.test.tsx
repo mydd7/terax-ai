@@ -173,3 +173,65 @@ it("retries a failed grant before displaying the asset", async () => {
   expect(await view.findByRole("img")).toBeTruthy();
   expect(commands.assetGrant).toHaveBeenCalledTimes(2);
 });
+
+it.each([
+  ["image", "png", "img"],
+  ["video", "mp4", "video"],
+  ["audio", "wav", "audio"],
+] as const)(
+  "retries the %s preview after a load error",
+  async (kind, extension, tag) => {
+    vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    vi.mocked(commands.assetGrant)
+      .mockResolvedValueOnce("first")
+      .mockResolvedValueOnce("second");
+    const path = `/test/sample.${extension}`;
+    const view = render(() => (
+      <FileMedia kind={kind} path={path} workspace={null} active />
+    ));
+    const preview = () => view.container.querySelector(tag);
+    await vi.waitFor(() => expect(preview()).toBeTruthy());
+    const first = preview();
+    if (!first) throw new Error("Missing preview");
+    first.dispatchEvent(new Event("error"));
+    flush();
+
+    expect(view.getByRole("alert").textContent).toContain(
+      "Could not show this file",
+    );
+    expect(preview()).toBeNull();
+    view.getByRole("button", { name: "Retry" }).click();
+    await vi.waitFor(() =>
+      expect(preview()?.getAttribute("src")).toBe(
+        `asset://localhost${path}?token=second`,
+      ),
+    );
+    expect(commands.assetRevoke).toHaveBeenCalledExactlyOnceWith("first");
+    first.dispatchEvent(new Event("error"));
+    flush();
+    expect(view.queryByRole("alert")).toBeNull();
+    expect(commands.assetGrant).toHaveBeenCalledTimes(2);
+  },
+);
+
+it("forgets a load error when the same path opens in another workspace", async () => {
+  const [workspace, setWorkspace] = createSignal<WorkspaceEnv>({
+    kind: "wsl",
+    distro: "Ubuntu",
+  });
+  const view = render(() => (
+    <FileMedia
+      kind="image"
+      path="/test/image.png"
+      workspace={workspace()}
+      active
+    />
+  ));
+  (await view.findByRole("img")).dispatchEvent(new Event("error"));
+  flush();
+  expect(view.getByRole("alert")).toBeTruthy();
+  setWorkspace({ kind: "wsl", distro: "Debian" });
+  flush();
+  expect(await view.findByRole("img")).toBeTruthy();
+  expect(view.queryByRole("alert")).toBeNull();
+});
