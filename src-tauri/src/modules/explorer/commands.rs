@@ -9,8 +9,53 @@ use crate::modules::fs::copy::{copy_to_directory, CopyFailure, CopyResult, MAX_C
 use crate::modules::fs::index::FileIndexState;
 use crate::modules::fs::mutate::{
     authorize_mutation_entry, create_dir, create_file, fs_move_impl, note_changed,
-    resolve_authorized_root, FsDeleteBatchResult, FsMoveResult,
+    resolve_authorized_root, FsDeleteBatchResult, FsMoveResult, RootError,
 };
+use crate::modules::workspace_state::WorkspaceService;
+
+fn display_root(root: String, workspace: &WorkspaceEnv) -> Result<String, String> {
+    let display = if cfg!(windows) && !workspace.is_wsl() {
+        root.replace('\\', "/")
+    } else {
+        root
+    };
+    let resolved = resolve_path(&display, workspace);
+    if !resolved.is_absolute()
+        || resolved
+            .components()
+            .any(|component| component == Component::ParentDir)
+    {
+        return Err("explorer root must be an absolute path".into());
+    }
+    if resolved.file_name().is_some() && display.ends_with('/') {
+        return Ok(display.trim_end_matches('/').to_owned());
+    }
+    Ok(display)
+}
+
+fn open_root(
+    root: String,
+    workspace: &WorkspaceEnv,
+    registry: &WorkspaceRegistry,
+    space_root: impl FnOnce(&str) -> Option<String>,
+) -> Result<(String, PathBuf), String> {
+    let mut display = display_root(root, workspace)?;
+    let canonical = match resolve_authorized_root(&display, workspace, registry) {
+        Err(error @ RootError::Unauthorized(_)) => {
+            // A shell's cwd can change without granting access to its new directory.
+            let fallback = space_root(&display)
+                .filter(|path| path != &display)
+                .ok_or(error)?;
+            display = display_root(fallback, workspace)?;
+            resolve_authorized_root(&display, workspace, registry)?
+        }
+        result => result?,
+    };
+    if !canonical.is_dir() {
+        return Err("explorer root must be a directory".into());
+    }
+    Ok((display, canonical))
+}
 
 /// Returns this page's stable Explorer ID for a space and workspace root.
 #[tauri::command]
@@ -30,29 +75,11 @@ pub async fn explorer_open(
     let owner = webview.label().to_owned();
     fs::blocking(move || {
         let workspace = WorkspaceEnv::from_option(workspace);
-        let display = if cfg!(windows) && !workspace.is_wsl() {
-            root.replace('\\', "/")
-        } else {
-            root
-        };
-        let resolved = resolve_path(&display, &workspace);
-        if !resolved.is_absolute()
-            || resolved
-                .components()
-                .any(|component| component == Component::ParentDir)
-        {
-            return Err("explorer root must be an absolute path".into());
-        }
-        let display = if resolved.file_name().is_some() && display.ends_with('/') {
-            display.trim_end_matches('/').to_owned()
-        } else {
-            display
-        };
-        let canonical =
-            resolve_authorized_root(&display, &workspace, &app.state::<WorkspaceRegistry>())?;
-        if !canonical.is_dir() {
-            return Err("explorer root must be a directory".into());
-        }
+        let (display, canonical) =
+            open_root(root, &workspace, &app.state::<WorkspaceRegistry>(), |cwd| {
+                app.state::<WorkspaceService>()
+                    .space_root_for_cwd(&space_id, &workspace, cwd)
+            })?;
         let state = app.state::<ExplorerState>();
         let stream = app.state::<StateStream>();
         let root = stream

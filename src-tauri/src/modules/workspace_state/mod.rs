@@ -12,7 +12,7 @@ use terax_state::workspace::persistence::{
     self, BootOptions, PersistenceError, WORKSPACE_STORE_NAME,
 };
 use terax_state::workspace::{
-    OpenTab, TabId, TabKind, Workspace, WorkspaceCommand, WorkspaceEnv, WorkspaceError,
+    OpenTab, Tab, TabId, TabKind, Workspace, WorkspaceCommand, WorkspaceEnv, WorkspaceError,
 };
 
 use crate::modules::{fs, notices, pty::PtyState, state_stream::StateStream, workspace};
@@ -758,6 +758,34 @@ impl WorkspaceService {
 }
 
 impl WorkspaceService {
+    pub(crate) fn space_root_for_cwd(
+        &self,
+        id: &str,
+        env: &WorkspaceEnv,
+        cwd: &str,
+    ) -> Option<String> {
+        let matches_cwd = |tab: &Tab| {
+            let TabKind::Terminal(terminal) = &tab.kind else {
+                return false;
+            };
+            let folder = terminal
+                .tree
+                .leaf_cwd(terminal.active_leaf_id)
+                .or(terminal.cwd.as_deref());
+            !terminal.private && folder.is_some_and(|path| Path::new(path) == Path::new(cwd))
+        };
+        self.with_session(|s| {
+            Ok(s.model
+                .spaces()
+                .iter()
+                .find(|space| space.meta.id == id && space.meta.env == *env)
+                .filter(|space| space.tabs.iter().any(matches_cwd))
+                .and_then(|space| space.meta.root.clone()))
+        })
+        .ok()
+        .flatten()
+    }
+
     pub(crate) fn pane_folder(&self, leaf: u32) -> Option<String> {
         self.with_session(|s| {
             Ok(local_pane(&s.model, leaf).and_then(|(_, cwd)| cwd.map(str::to_owned)))

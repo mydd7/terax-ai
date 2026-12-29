@@ -116,7 +116,7 @@ export function useExplorer(
   );
 
   return {
-    id,
+    id: () => (meta() ? id() : undefined),
     meta,
     nodes,
     openingError,

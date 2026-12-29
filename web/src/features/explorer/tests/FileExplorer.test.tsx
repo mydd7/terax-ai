@@ -277,6 +277,29 @@ it("expands from the topic, reveals a descendant, and uses typed create and rena
   );
 });
 
+it("waits for the opened root before acting on a terminal folder", async () => {
+  setMeta(undefined);
+  ipc.explorerOpen.mockRejectedValueOnce("workspace root is not authorized: /");
+  const view = mount({ rootPath: "/" });
+  fireEvent.click(await view.findByRole("button", { name: "Retry" }));
+  flush();
+  await waitFor(() =>
+    expect(native.retainTopic).toHaveBeenCalledWith("explorer:root-id:meta"),
+  );
+  const create = view.getByRole("button", { name: "New file" });
+  const refresh = view.getByRole("button", { name: "Refresh" });
+  expect(create.hasAttribute("disabled")).toBe(true);
+  fireEvent.click(refresh);
+  expect(ipc.explorerRefresh).not.toHaveBeenCalled();
+
+  setMeta({ root, expanded: [], preferences });
+  flush();
+  expect(create.hasAttribute("disabled")).toBe(false);
+  fireEvent.click(refresh);
+  expect(ipc.explorerRefresh).toHaveBeenCalledExactlyOnceWith("root-id", root);
+  expect(view.getByTitle(root)).toBeTruthy();
+});
+
 it("retries a pending reveal when the native explorer root reopens", async () => {
   const [visible, setVisible] = createSignal(true);
   const view = mount({

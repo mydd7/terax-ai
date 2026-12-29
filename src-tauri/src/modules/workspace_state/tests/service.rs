@@ -27,11 +27,15 @@ impl WorkspaceService {
 }
 
 fn session(path: PathBuf) -> Session {
+    session_at(path, "/launch".into())
+}
+
+fn session_at(path: PathBuf, root: String) -> Session {
     let mut model = Workspace::new();
     persistence::boot_workspace(
         &mut model,
         BootOptions {
-            explicit_launch_dir: Some("/launch".into()),
+            explicit_launch_dir: Some(root),
             launch_dir: None,
             home: None,
             restored_home: None,
@@ -51,6 +55,51 @@ fn session(path: PathBuf) -> Session {
         published_diffs: HashSet::new(),
         agent_tabs: Default::default(),
     }
+}
+
+#[test]
+fn explorer_fallback_belongs_to_the_space_and_current_terminal_directory() {
+    let parent = tempfile::tempdir().unwrap();
+    let project = parent.path().join("project");
+    std::fs::create_dir(&project).unwrap();
+    let root = fs::to_canon(&project);
+    let cwd = fs::to_canon(parent.path());
+    let service = WorkspaceService::default();
+    let mut s = session_at(parent.path().join("spaces.json"), root.clone());
+    s.scheduled = true;
+    let space = &s.model.spaces()[0];
+    let id = space.meta.id.clone();
+    let tab = &space.tabs[0];
+    let TabKind::Terminal(terminal) = &tab.kind else {
+        panic!()
+    };
+    let tab_id = tab.id;
+    let leaf_id = terminal.active_leaf_id;
+    service
+        .apply_pane(
+            &mut s,
+            &StateStream::default(),
+            tab_id,
+            PaneAction::SetCwd {
+                leaf_id,
+                cwd: cwd.clone(),
+            },
+        )
+        .unwrap();
+    *service.0.session.lock().unwrap() = Some(s);
+
+    let local = WorkspaceEnv::Local;
+    let wsl = WorkspaceEnv::Wsl {
+        distro: "Debian".into(),
+    };
+    assert_eq!(service.pane_folder(leaf_id).as_deref(), Some(cwd.as_str()));
+    assert_eq!(
+        service.space_root_for_cwd(&id, &local, &cwd).as_deref(),
+        Some(root.as_str())
+    );
+    assert_eq!(service.space_root_for_cwd(&id, &local, &root), None);
+    assert_eq!(service.space_root_for_cwd(&id, &wsl, &cwd), None);
+    assert_eq!(service.space_root_for_cwd("other", &local, &cwd), None);
 }
 
 #[test]

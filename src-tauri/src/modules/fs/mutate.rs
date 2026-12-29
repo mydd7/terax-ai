@@ -3,7 +3,7 @@ use super::index::FileIndexState;
 use crate::modules::workspace::{resolve_path, WorkspaceEnv, WorkspaceRegistry};
 use serde::Serialize;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager, State};
 
 /// Tells the file-list cache that something under `path` changed. The watcher
@@ -50,22 +50,36 @@ fn is_conflict(error: &io::Error) -> bool {
     )
 }
 
+#[derive(Debug)]
+pub(crate) enum RootError {
+    Inaccessible(io::Error),
+    Unauthorized(PathBuf),
+}
+
+impl From<RootError> for String {
+    fn from(error: RootError) -> Self {
+        match error {
+            RootError::Inaccessible(error) => format!("workspace root is not accessible: {error}"),
+            RootError::Unauthorized(path) => {
+                format!("workspace root is not authorized: {}", path.display())
+            }
+        }
+    }
+}
+
 pub(crate) fn resolve_authorized_root(
     root: &str,
     workspace: &WorkspaceEnv,
     registry: &WorkspaceRegistry,
-) -> Result<std::path::PathBuf, String> {
+) -> Result<PathBuf, RootError> {
     let resolved = resolve_path(root, workspace);
     let canonical = registry
         .canonicalize_cached(resolved)
-        .map_err(|error| format!("workspace root is not accessible: {error}"))?;
+        .map_err(RootError::Inaccessible)?;
     if registry.is_authorized(&canonical) {
         Ok(canonical)
     } else {
-        Err(format!(
-            "workspace root is not authorized: {}",
-            canonical.display()
-        ))
+        Err(RootError::Unauthorized(canonical))
     }
 }
 
