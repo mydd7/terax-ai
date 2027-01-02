@@ -532,14 +532,25 @@ fn check_staged_renames(repo: &ResolvedGitDirectory, entries: &[UnstageEntry]) -
     if status.truncated || status.timed_out || !status.stdout.ends_with(&[0]) {
         return Err(stale());
     }
-    let parsed = parse_porcelain_v2(std::str::from_utf8(&status.stdout).map_err(|_| stale())?);
-    let current: std::collections::HashSet<_> = parsed
-        .files
-        .iter()
-        .filter(|file| file.index_status == "R")
-        .filter_map(|file| Some((file.path.as_str(), file.original_path.as_deref()?)))
-        .collect();
-    if expected.any(|pair| !current.contains(&pair)) {
+    let mut current = std::collections::HashSet::new();
+    let mut records = status.stdout.split(|byte| *byte == 0);
+    while let Some(record) = records.next() {
+        if !record.starts_with(b"2 ") {
+            continue;
+        }
+        let source = records
+            .next()
+            .filter(|name| !name.is_empty())
+            .ok_or_else(stale)?;
+        if record.starts_with(b"2 R") {
+            let path = record
+                .splitn(10, |byte| *byte == b' ')
+                .nth(9)
+                .ok_or_else(stale)?;
+            current.insert((path, source));
+        }
+    }
+    if expected.any(|(path, source)| !current.contains(&(path.as_bytes(), source.as_bytes()))) {
         return Err(stale());
     }
     Ok(())

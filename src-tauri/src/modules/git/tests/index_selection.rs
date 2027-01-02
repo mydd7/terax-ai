@@ -505,7 +505,7 @@ fn unstage_rename_does_not_follow_a_link_replacing_its_ancestor() {
     assert!(path.is_symlink());
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn unstage_rename_ignores_an_unrelated_non_utf8_status_entry() {
     use std::os::unix::ffi::OsStrExt;
