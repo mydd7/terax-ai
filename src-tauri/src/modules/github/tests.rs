@@ -714,11 +714,14 @@ mod with_gh {
         assert_eq!(found.files[1].summary.added, 9000);
         assert!(found.files[2].summary.binary);
 
-        // The list is of the newest commit, which is not the one on screen.
-        let moved = |r: &mut Value| r["issueOrPullRequest"]["headRefOid"] = BASE.into();
-        let fake = fake.answer("item", &pull(moved));
-        let problem = fake.github.files(&repo(), 1731, BASE, HEAD, None);
-        assert_eq!(problem.unwrap_err(), GithubProblem::Moved);
+        for (field, changed) in [("headRefOid", BASE), ("baseRefOid", HEAD)] {
+            let item = pull(|r| r["issueOrPullRequest"][field] = changed.into());
+            let fake = Fake::new(script)
+                .answer("files", &files)
+                .answer("item", &item);
+            let problem = fake.github.files(&repo(), 1731, BASE, HEAD, None);
+            assert_eq!(problem.unwrap_err(), GithubProblem::Moved, "{field}");
+        }
     }
 
     #[test]
