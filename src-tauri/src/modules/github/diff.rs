@@ -226,9 +226,11 @@ impl Github {
                 break;
             }
         }
-        // This list follows the branch. Another head means another diff.
         let now = self.item(repo, number, ticket)?;
-        if now.pull.is_none_or(|pull| pull.head_sha != head) {
+        if now
+            .pull
+            .is_none_or(|pull| pull.base_sha != base || pull.head_sha != head)
+        {
             return Err(GithubProblem::Moved);
         }
         Ok(collect(all.into_iter().map(listed), truncated))
