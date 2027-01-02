@@ -505,6 +505,31 @@ fn unstage_rename_does_not_follow_a_link_replacing_its_ancestor() {
     assert!(path.is_symlink());
 }
 
+#[cfg(unix)]
+#[test]
+fn unstage_rename_ignores_an_unrelated_non_utf8_status_entry() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let repo = crate::modules::git::testutil::TestRepo::new();
+    repo.git(&["mv", "README.md", "new name.md"]);
+    let other = repo.root.join(std::ffi::OsStr::from_bytes(b"other-\xff"));
+    std::fs::write(&other, "staged").unwrap();
+    repo.git(&["add", "-A"]);
+    let before = repo.git(&["ls-files", "--stage"]);
+    unstage(
+        &repo.registry,
+        &repo.path(),
+        &[renamed("README.md", "new name.md")],
+        &repo.ws,
+    )
+    .unwrap();
+    let after = repo.git(&["ls-files", "--stage"]);
+    let entry = before.lines().find(|line| line.contains("other-")).unwrap();
+    assert!(after.lines().any(|line| line == entry));
+    assert!(after.contains("README.md"));
+    assert!(!after.contains("new name.md"));
+}
+
 #[test]
 fn unstage_rename_keeps_other_index_entries() {
     let repo = crate::modules::git::testutil::TestRepo::new();
