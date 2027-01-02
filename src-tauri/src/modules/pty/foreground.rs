@@ -74,31 +74,41 @@ fn children(shell: u32) -> Vec<u32> {
 
 #[cfg(target_os = "linux")]
 fn children_in(root: &std::path::Path, shell: u32) -> Vec<u32> {
-    let mut lists = child_lists(root, shell).peekable();
-    if lists.peek().is_none() {
-        return children_by_parent(root, shell).collect();
-    }
     let mut pids = Vec::new();
-    for list in lists {
+    let complete = visit_child_lists(root, shell, |list| {
         pids.extend(
             list.split_whitespace()
                 .filter_map(|pid| pid.parse::<u32>().ok()),
         );
+        false
+    });
+    if complete.is_none() {
+        pids.extend(children_by_parent(root, shell));
+        pids.sort_unstable();
+        pids.dedup();
     }
     pids
 }
 
 #[cfg(target_os = "linux")]
-fn child_lists(root: &std::path::Path, shell: u32) -> impl Iterator<Item = String> {
-    std::fs::read_dir(root.join(format!("{shell}/task")))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|task| std::fs::read_to_string(task.path().join("children")).ok())
+fn visit_child_lists(
+    root: &std::path::Path,
+    shell: u32,
+    mut found: impl FnMut(&str) -> bool,
+) -> Option<bool> {
+    let tasks = std::fs::read_dir(root.join(format!("{shell}/task"))).ok()?;
+    let mut any = false;
+    let mut complete = true;
+    for task in tasks {
+        match task.and_then(|t| std::fs::read_to_string(t.path().join("children"))) {
+            Ok(list) if found(&list) => return Some(true),
+            Ok(_) => any = true,
+            Err(_) => complete = false,
+        }
+    }
+    (any && complete).then_some(false)
 }
 
-/// No readable task lists (CONFIG_PROC_CHILDREN off). Keep the scan lazy
-/// so the close-tab guard can stop after the first matching process.
 #[cfg(target_os = "linux")]
 fn children_by_parent(root: &std::path::Path, shell: u32) -> impl Iterator<Item = u32> {
     std::fs::read_dir(root)
@@ -162,12 +172,13 @@ pub(super) fn shell_has_children(shell_pid: u32) -> bool {
 
 #[cfg(target_os = "linux")]
 pub(super) fn shell_has_children(shell_pid: u32) -> bool {
-    let root = std::path::Path::new("/proc");
-    let mut lists = child_lists(root, shell_pid).peekable();
-    if lists.peek().is_none() {
-        return children_by_parent(root, shell_pid).next().is_some();
-    }
-    lists.any(|list| children_listed(&list))
+    has_children_in(std::path::Path::new("/proc"), shell_pid)
+}
+
+#[cfg(target_os = "linux")]
+fn has_children_in(root: &std::path::Path, shell: u32) -> bool {
+    visit_child_lists(root, shell, children_listed)
+        .unwrap_or_else(|| children_by_parent(root, shell).next().is_some())
 }
 
 /// A `children` file lists space-separated pids; empty means none.
@@ -302,7 +313,7 @@ mod tests {
 
     #[cfg(target_os = "linux")]
     #[test]
-    fn only_missing_task_lists_fall_back_to_direct_children_by_parent() {
+    fn incomplete_task_lists_fall_back_to_direct_children_by_parent() {
         use std::fs;
         let proc = tempfile::tempdir().unwrap();
         let root = proc.path();
@@ -327,7 +338,13 @@ mod tests {
         // sampled at another instant would still show a child.
         fs::write(task.join("children"), "").unwrap();
         assert!(children_in(root, 10).is_empty());
+        assert!(!has_children_in(root, 10));
         fs::create_dir(root.join("10/task/15")).unwrap();
+        assert!(has_children_in(root, 10));
+        fs::write(task.join("children"), "11 16 ").unwrap();
+        assert_eq!(children_in(root, 10), [11, 12, 16]);
+
+        fs::write(task.join("children"), "").unwrap();
         fs::write(root.join("10/task/15/children"), "16 17 ").unwrap();
         assert_eq!(children_in(root, 10), [16, 17]);
     }
