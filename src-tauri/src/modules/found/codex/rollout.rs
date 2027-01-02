@@ -192,12 +192,12 @@ pub(in crate::modules::found) fn answered(
     };
     let mut limits = Limits::new();
     let named = answer.rate_limits_by_limit_id.unwrap_or_default();
-    let named = crate::modules::codex_limits::identify(named, |v| &mut v.limit_id, meter::label);
-    for limit in answer
-        .rate_limits
-        .into_iter()
-        .chain(named.into_values().flatten())
-    {
+    let named = named.into_iter().filter_map(|(key, limit)| {
+        let mut limit = limit?;
+        limit.limit_id = Some(meter::label(limit.limit_id.or(Some(key)))?);
+        Some(limit)
+    });
+    for limit in answer.rate_limits.into_iter().chain(named) {
         let rate = RateLimits {
             limit_id: limit.limit_id,
             primary: limit.primary.map(window),
@@ -339,6 +339,26 @@ mod tests {
     const ID: &str = "11111111-2222-4333-a444-555555555555";
     // 2026-01-01T00:00:00Z
     const T: i64 = 1_767_225_600_000;
+
+    #[test]
+    fn named_limits_without_an_inner_id_do_not_replace_the_main_window() {
+        let window = |used: u32| json!({"usedPercent": used, "windowDurationMins": 300});
+        let answer = json!({
+            "rateLimits": {"primary": window(20)},
+            "rateLimitsByLimitId": {
+                "extra": {"primary": window(70)},
+                "alias": {"limitId": "other", "primary": window(45)},
+                "unavailable": null,
+                "": {"primary": window(90)}
+            }
+        });
+        let limits = answered(&answer, T).unwrap();
+        let rows: Vec<_> = limits
+            .iter()
+            .map(|limit| (limit.id.as_str(), limit.windows[0].used_percent))
+            .collect();
+        assert_eq!(rows, [("codex", 20.0), ("extra", 70.0), ("other", 45.0)]);
+    }
 
     fn append(path: &Path, text: &str) {
         fs::OpenOptions::new()
